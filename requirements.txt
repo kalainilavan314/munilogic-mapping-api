@@ -1,0 +1,23 @@
+# Web framework
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+
+# Settings / validation
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-dotenv==1.0.1
+
+# SQL Server (source)
+pyodbc==5.2.0
+
+# PostgreSQL / PostGIS
+SQLAlchemy==2.0.36
+GeoAlchemy2==0.16.0
+psycopg2-binary==2.9.10
+
+# Geometry helpers
+shapely==2.0.6
+
+# Dev / tests
+pytest==8.3.4
+httpx==0.28.1

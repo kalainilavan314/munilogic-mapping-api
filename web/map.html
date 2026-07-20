@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MuniLogic Mapping — Marple Parcels</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <style>
+    :root{
+      --bg:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+      --blue:#2563eb; --blue-d:#1d4ed8; --slate:#1e293b;
+      --green:#059669; --amber:#b45309; --red:#dc2626;
+      --tile:#f1f5f9;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,sans-serif;color:var(--ink)}
+    #map{position:absolute;inset:0}
+
+    /* left control card */
+    #panel{position:absolute;top:12px;left:12px;z-index:2;background:rgba(255,255,255,.96);
+      padding:12px 14px;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.18);max-width:240px}
+    #panel h1{font-size:14px;margin:0 0 3px}
+    #panel p{font-size:11.5px;margin:2px 0;color:#334155}
+    #count{font-weight:700;color:var(--green)}
+    #panel button{font-size:11.5px;padding:6px 9px;margin-top:6px;margin-right:4px;border:1px solid #cbd5e1;
+      border-radius:6px;background:#f8fafc;cursor:pointer}
+    #panel button.active{background:var(--blue);color:#fff;border-color:var(--blue-d)}
+    #panel button:disabled{opacity:.5;cursor:default}
+    #sel-info{font-size:11px;margin-top:6px;color:#475569;word-break:break-all}
+    #sel-info a{color:var(--blue)}
+
+    /* right dashboard drawer */
+    #dash{position:absolute;top:0;right:0;z-index:3;height:100%;width:400px;max-width:92vw;
+      background:var(--bg);box-shadow:-6px 0 24px rgba(0,0,0,.18);transform:translateX(100%);
+      transition:transform .25s ease;display:flex;flex-direction:column}
+    #dash.open{transform:translateX(0)}
+    .dash-head{background:linear-gradient(135deg,#1e293b,#334155);color:#fff;padding:16px 18px;position:relative}
+    .dash-head .addr{font-size:18px;font-weight:700;line-height:1.25;padding-right:24px}
+    .dash-head .sub{font-size:12px;color:#cbd5e1;margin-top:3px}
+    .dash-head .owner{font-size:13px;color:#e2e8f0;margin-top:6px;font-weight:600}
+    .dash-close{position:absolute;top:12px;right:14px;cursor:pointer;color:#cbd5e1;font-size:20px;line-height:1}
+    .dash-close:hover{color:#fff}
+    .dash-body{overflow-y:auto;padding:14px 16px 40px}
+
+    .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+    .tile{background:var(--tile);border-radius:8px;padding:9px 11px}
+    .tile .v{font-size:16px;font-weight:700;color:var(--slate)}
+    .tile .l{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-top:2px}
+
+    .sec{margin-top:14px}
+    .sec h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);
+      margin:0 0 6px;border-bottom:1px solid var(--line);padding-bottom:4px}
+    .dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12.5px}
+    .dl dt{color:var(--muted)}
+    .dl dd{margin:0;text-align:right;font-weight:500}
+    .legal{font-size:12px;color:#475569;font-style:italic;margin-top:8px}
+
+    /* tabs */
+    .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-top:4px}
+    .tab{flex:1;text-align:center;font-size:12px;padding:8px 4px;cursor:pointer;color:var(--muted);
+      border-bottom:2px solid transparent;user-select:none}
+    .tab.active{color:var(--blue);border-bottom-color:var(--blue);font-weight:600}
+    .tab .badge{display:inline-block;min-width:18px;background:#e2e8f0;color:#334155;border-radius:9px;
+      font-size:10px;padding:0 5px;margin-left:3px}
+    .tab.active .badge{background:var(--blue);color:#fff}
+    .tabpane{display:none;padding-top:6px}
+    .tabpane.active{display:block}
+
+    .rec{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 6px;
+      border-bottom:1px solid #f1f5f9;font-size:12.5px;cursor:pointer;border-radius:5px}
+    .rec:hover{background:#f8fafc}
+    .rec .chev{color:#94a3b8}
+    .empty{color:var(--muted);font-size:12px;padding:10px 4px}
+    .stat{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:10px;text-transform:uppercase;letter-spacing:.3px}
+    .s-open{background:#dbeafe;color:#1d4ed8}
+    .s-closed,.s-completed{background:#d1fae5;color:#047857}
+    .s-new,.s-void{background:#fef3c7;color:#92400e}
+
+    .detail{background:#f8fafc;border:1px solid var(--line);border-left:3px solid var(--blue);
+      border-radius:6px;padding:9px 11px;margin:6px 0;font-size:12px}
+    .detail.code{border-left-color:var(--amber)}
+    .detail.lic{border-left-color:var(--green)}
+    .detail .t{font-weight:700;margin-bottom:3px;display:flex;justify-content:space-between}
+    .detail .x{cursor:pointer;color:#94a3b8}
+    .detail .sub{color:#475569;margin-top:3px}
+    .subrec{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dotted #e2e8f0}
+
+    .tool{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+    .btn{font-size:12px;padding:8px 12px;border-radius:7px;cursor:pointer;border:1px solid var(--red);
+      color:var(--red);background:#fff;font-weight:600}
+    .btn:hover{background:#fef2f2}
+    #abut-result{font-size:12px;color:#475569;margin-top:6px}
+    .maplibregl-popup{display:none} /* we use the drawer, not popups */
+    @media (max-width:640px){ #panel{max-width:180px} }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div id="panel">
+    <h1>Marple Township Parcels</h1>
+    <p>Source: PostGIS · <span id="count">…</span></p>
+    <p id="mode-line" style="color:#94a3b8">Click a parcel for the dashboard.</p>
+    <button id="btn-select">✏️ Select mode</button>
+    <button id="btn-save" disabled>💾 Save</button>
+    <button id="btn-clear" disabled>✖ Clear</button>
+    <div id="sel-info"></div>
+  </div>
+
+  <div id="dash">
+    <div class="dash-head">
+      <span class="dash-close" onclick="closeDash()">✕</span>
+      <div class="addr" id="d-addr">—</div>
+      <div class="sub" id="d-sub"></div>
+      <div class="owner" id="d-owner"></div>
+    </div>
+    <div class="dash-body" id="d-body"></div>
+  </div>
+
+  <script>
+    const API = "/api/v1";
+    const params = new URLSearchParams(location.search);
+    const viewSelection = params.get("selection");
+
+    const map = new maplibregl.Map({
+      container:"map",
+      style:{version:8,sources:{osm:{type:"raster",
+        tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],tileSize:256,
+        attribution:"© OpenStreetMap contributors"}},
+        layers:[{id:"osm",type:"raster",source:"osm"}]},
+      center:[-75.35,39.98],zoom:12
+    });
+    map.addControl(new maplibregl.NavigationControl(),"top-right");
+
+    let selectMode=false; const picked=new Set();
+    const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+    const money=v=>v==null?null:"$"+Number(v).toLocaleString(undefined,{maximumFractionDigits:0});
+    const statClass=s=>"s-"+String(s||"").toLowerCase().replace(/[^a-z]/g,"");
+
+    function fitTo(features){
+      const b=new maplibregl.LngLatBounds();
+      for(const f of features){const g=f.geometry;if(!g)continue;
+        const polys=g.type==="MultiPolygon"?g.coordinates:[g.coordinates];
+        for(const poly of polys)for(const ring of poly)for(const c of ring)b.extend(c);}
+      if(!b.isEmpty())map.fitBounds(b,{padding:60,maxZoom:18});
+    }
+    function refreshHighlight(){
+      const ids=[...picked];
+      map.setFilter("parcels-hl",["in",["get","parcel_num"],["literal",ids]]);
+      document.getElementById("btn-save").disabled=ids.length===0;
+      document.getElementById("btn-clear").disabled=ids.length===0;
+      document.getElementById("mode-line").textContent=
+        selectMode?`Select mode ON — ${ids.length} picked`:"Click a parcel for the dashboard.";
+    }
+
+    // ---------- Dashboard ----------
+    function closeDash(){
+      document.getElementById("dash").classList.remove("open");
+      map.setFilter("parcels-sel",["in",["get","parcel_num"],["literal",[]]]);
+    }
+    function tile(v,l){return v==null||v===""?"":`<div class="tile"><div class="v">${esc(v)}</div><div class="l">${l}</div></div>`;}
+    function dlrow(k,v){return v==null||v===""?"":`<dt>${k}</dt><dd>${esc(v)}</dd>`;}
+    function statBadge(s){return s?`<span class="stat ${statClass(s)}">${esc(s)}</span>`:"";}
+
+    function recRow(r,opener){
+      return `<div class="rec" onclick="${opener}(${r.id})">
+        <span>${r.date||"—"}${r.notes?` · <span style="color:#475569">${esc(r.notes)}</span>`:""}</span>
+        <span>${statBadge(r.status)} <span class="chev">▸</span></span></div>`;
+    }
+    function recPane(id,items,opener){
+      if(!items||!items.length)return `<div class="tabpane" id="${id}"><div class="empty">No records.</div></div>`;
+      return `<div class="tabpane" id="${id}">${items.map(r=>recRow(r,opener)).join("")}
+        <div class="rec-detail"></div></div>`;
+    }
+
+    async function openDash(pn){
+      const dash=document.getElementById("dash"); dash.classList.add("open");
+      document.getElementById("d-addr").textContent="Loading…";
+      document.getElementById("d-sub").textContent=pn;
+      document.getElementById("d-owner").textContent="";
+      document.getElementById("d-body").innerHTML="";
+      // highlight the selected parcel
+      map.setFilter("parcels-sel",["in",["get","parcel_num"],["literal",[pn]]]);
+
+      const [dRes,recRes]=await Promise.all([
+        fetch(`${API}/parcels/${encodeURIComponent(pn)}`),
+        fetch(`${API}/parcels/${encodeURIComponent(pn)}/records?limit=25`)
+      ]);
+      const d=dRes.ok?await dRes.json():null;
+      const rec=recRes.ok?await recRes.json():{counts:{},permits:[],code_cases:[],licenses:[]};
+      const a=(d&&d.attributes)||{};
+
+      document.getElementById("d-addr").textContent=(d&&d.full_address)||pn;
+      document.getElementById("d-sub").textContent="Parcel "+pn;
+      document.getElementById("d-owner").textContent=a.Owner_Name?("👤 "+a.Owner_Name):"";
+
+      const sale=a.Sale_Date?String(a.Sale_Date).slice(0,10):null;
+      const c=rec.counts||{};
+      const body=`
+        <div class="tiles">
+          ${tile(money(a.Total_Value),"Assessed value")}
+          ${tile(a.Property_Type,"Property type")}
+          ${tile(a.Land_Use,"Land use")}
+          ${tile(a.Zoning||"—","Zoning")}
+        </div>
+
+        <div class="sec"><h3>Property</h3>
+          <dl class="dl">
+            ${dlrow("Owner",a.Owner_Name)}
+            ${dlrow("Land value",money(a.Land_Value))}
+            ${dlrow("Improvements",money(a.Improve_Value))}
+            ${dlrow("School district",a.School_District)}
+            ${dlrow("Year built",a.Year_Built)}
+            ${dlrow("Beds / baths",a.Bedrooms?`${a.Bedrooms} / ${a.Full_Baths??0}`:null)}
+            ${dlrow("Acres",a.Acres)}
+            ${dlrow("Last sale",sale)}
+            ${dlrow("Deed",a.Deed_Book?`${a.Deed_Book}/${a.Deed_Page||""}`:null)}
+            ${dlrow("Unit ID",d&&d.unit_id)}
+          </dl>
+          ${a.Legal_Description?`<div class="legal">${esc(a.Legal_Description)}</div>`:""}
+        </div>
+
+        <div class="sec"><h3>Municipal records</h3>
+          <div class="tabs">
+            <div class="tab active" onclick="showTab(this,'tab-permits')">Permits <span class="badge">${c.permits||0}</span></div>
+            <div class="tab" onclick="showTab(this,'tab-code')">Code <span class="badge">${c.code_cases||0}</span></div>
+            <div class="tab" onclick="showTab(this,'tab-lic')">Licenses <span class="badge">${c.licenses||0}</span></div>
+          </div>
+          ${recPane("tab-permits",rec.permits,"openPermit").replace('class="tabpane"','class="tabpane active"')}
+          ${recPane("tab-code",rec.code_cases,"openCode")}
+          ${recPane("tab-lic",rec.licenses,"openLicense")}
+        </div>
+
+        <div class="tool">
+          <button class="btn" onclick="showAbutters('${pn}',200)">📍 Find abutters within 200 ft</button>
+          <div id="abut-result"></div>
+        </div>`;
+      document.getElementById("d-body").innerHTML=body;
+    }
+
+    window.showTab=(el,pane)=>{
+      el.parentElement.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+      el.classList.add("active");
+      document.querySelectorAll(".tabpane").forEach(p=>p.classList.remove("active"));
+      document.getElementById(pane).classList.add("active");
+    };
+    function detailBox(paneId){
+      const pane=document.getElementById(paneId);
+      return pane?pane.querySelector(".rec-detail"):null;
+    }
+
+    window.openPermit=async(id)=>{
+      const box=detailBox("tab-permits"); if(!box)return; box.innerHTML="Loading…";
+      const d=await(await fetch(`${API}/permits/${id}`)).json();
+      const types=(d.types||[]).map(t=>`<div class="subrec"><span>${esc(t.name)} ${statBadge(t.status)}</span>
+        <span style="color:#64748b">${t.expires?"exp "+t.expires:(t.issued||"")}</span></div>`).join("")
+        ||`<div class="empty">No permit types.</div>`;
+      box.innerHTML=`<div class="detail">
+        <div class="t">Permit #${d.id} <span class="x" onclick="this.closest('.detail').remove()">✕</span></div>
+        <div>Applied ${d.application_date||"—"} · ${statBadge(d.status)}</div>
+        <div class="sub" style="font-weight:600;margin-top:5px">Permit types</div>${types}
+        ${d.inspection_count?`<div class="sub">Inspections: <b>${d.inspection_count}</b></div>`:""}
+        ${d.site_notes?`<div class="sub">${esc(d.site_notes)}</div>`:""}</div>`;
+    };
+    window.openCode=async(id)=>{
+      const box=detailBox("tab-code"); if(!box)return; box.innerHTML="Loading…";
+      const d=await(await fetch(`${API}/code-cases/${id}`)).json();
+      const v=(d.violations||[]).map(x=>`<div class="subrec"><span>${esc(x.description||x.ordinance||"Violation")}</span>
+        <span style="color:#64748b">${x.corrected?"fixed "+x.corrected:(x.date||"")}</span></div>`).join("")
+        ||`<div class="empty">No violations recorded.</div>`;
+      box.innerHTML=`<div class="detail code">
+        <div class="t">Code case #${d.id} <span class="x" onclick="this.closest('.detail').remove()">✕</span></div>
+        <div>Opened ${d.case_date||"—"} · ${statBadge(d.status)}${d.completed_date?` · closed ${d.completed_date}`:""}</div>
+        ${d.details?`<div class="sub">${esc(d.details)}</div>`:""}
+        <div class="sub" style="font-weight:600;margin-top:5px">Violations</div>${v}</div>`;
+    };
+    window.openLicense=async(id)=>{
+      const box=detailBox("tab-lic"); if(!box)return; box.innerHTML="Loading…";
+      const d=await(await fetch(`${API}/licenses/${id}`)).json();
+      const ins=(d.insurance||[]).map(x=>`<div class="subrec"><span>${esc(x.kind)}${x.policy?" · "+esc(x.policy):""}</span>
+        <span style="color:#64748b">${x.expires?"exp "+x.expires:""}</span></div>`).join("")
+        ||`<div class="empty">No insurance on file.</div>`;
+      box.innerHTML=`<div class="detail lic">
+        <div class="t">${esc(d.type||"License")} #${d.id} <span class="x" onclick="this.closest('.detail').remove()">✕</span></div>
+        <div>Applied ${d.application_date||"—"} · ${statBadge(d.status)}</div>
+        ${d.notes?`<div class="sub">${esc(d.notes)}</div>`:""}
+        <div class="sub" style="font-weight:600;margin-top:5px">Insurance</div>${ins}</div>`;
+    };
+
+    window.showAbutters=async(pn,ft)=>{
+      const el=document.getElementById("abut-result"); if(el)el.textContent="Analyzing…";
+      try{
+        const d=await(await fetch(`${API}/parcels/${encodeURIComponent(pn)}/abutters?buffer_ft=${ft}`)).json();
+        const ids=d.features.map(f=>f.properties.parcel_num);
+        map.setFilter("parcels-abut",["in",["get","parcel_num"],["literal",ids]]);
+        map.setFilter("parcels-abut-line",["in",["get","parcel_num"],["literal",ids]]);
+        if(el)el.innerHTML=`<b>${d.count}</b> parcels within ${ft} ft (highlighted red on the map).`;
+      }catch{if(el)el.textContent="Analysis failed.";}
+    };
+
+    // ---------- Map load ----------
+    map.on("load",async()=>{
+      const geojson=await(await fetch(`${API}/parcels/geojson?limit=10000`)).json();
+      document.getElementById("count").textContent=
+        geojson.features.length.toLocaleString()+" parcels";
+
+      map.addSource("parcels",{type:"geojson",data:geojson});
+      map.addLayer({id:"parcels-fill",type:"fill",source:"parcels",
+        paint:{"fill-color":"#3b82f6","fill-opacity":0.18}});
+      map.addLayer({id:"parcels-line",type:"line",source:"parcels",
+        paint:{"line-color":"#1e40af","line-width":0.5}});
+      map.addLayer({id:"parcels-abut",type:"fill",source:"parcels",
+        paint:{"fill-color":"#dc2626","fill-opacity":0.45},
+        filter:["in",["get","parcel_num"],["literal",[]]]});
+      map.addLayer({id:"parcels-abut-line",type:"line",source:"parcels",
+        paint:{"line-color":"#991b1b","line-width":1.1},
+        filter:["in",["get","parcel_num"],["literal",[]]]});
+      map.addLayer({id:"parcels-hl",type:"fill",source:"parcels",
+        paint:{"fill-color":"#f59e0b","fill-opacity":0.6},
+        filter:["in",["get","parcel_num"],["literal",[]]]});
+      map.addLayer({id:"parcels-sel",type:"line",source:"parcels",
+        paint:{"line-color":"#f59e0b","line-width":3},
+        filter:["in",["get","parcel_num"],["literal",[]]]});
+
+      fitTo(geojson.features);
+
+      if(viewSelection){
+        try{
+          const sgj=await(await fetch(`${API}/selections/${viewSelection}/geojson`)).json();
+          for(const f of sgj.features)picked.add(f.properties.parcel_num);
+          refreshHighlight(); fitTo(sgj.features);
+          document.getElementById("sel-info").innerHTML=
+            `<b>Viewing selection</b> · ${sgj.features.length} parcel(s)`;
+        }catch(e){}
+      }
+
+      map.on("click","parcels-fill",(e)=>{
+        const pn=e.features[0].properties.parcel_num;
+        if(selectMode){
+          picked.has(pn)?picked.delete(pn):picked.add(pn); refreshHighlight();
+        }else{ openDash(pn); }
+      });
+      map.on("mouseenter","parcels-fill",()=>map.getCanvas().style.cursor="pointer");
+      map.on("mouseleave","parcels-fill",()=>map.getCanvas().style.cursor="");
+    });
+
+    // ---------- Select-mode controls ----------
+    document.getElementById("btn-select").onclick=(ev)=>{
+      selectMode=!selectMode; ev.target.classList.toggle("active",selectMode); refreshHighlight();
+    };
+    document.getElementById("btn-clear").onclick=()=>{picked.clear();refreshHighlight();};
+    document.getElementById("btn-save").onclick=async()=>{
+      const r=await fetch(`${API}/selections`,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({parcel_nums:[...picked],username:"map-user",module_id:1,asset_id:0})});
+      const s=await r.json();
+      document.getElementById("sel-info").innerHTML=
+        `<b>Saved</b> (${s.matched_count} matched)<br><a href="${location.pathname}?selection=${s.token}">Open selection ↗</a>`;
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+# Environment / secrets
+.env
+.env.local
+*.secret
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Data / dumps
+*.dump
+*.bak
+data/*.geojson
+data/*.shp
+data/*.zip
+.venv-win/
+*venv*/
